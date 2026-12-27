@@ -1,0 +1,6 @@
+#!/bin/bash
+# Выполняется установщиком .pkg после копирования приложения. Без платной подписи Apple снимаем метку карантина,
+# чтобы установленный лаунчер открывался двойным щелчком.
+APP="/Applications/QuietLauncher.app"
+[ -d "$APP" ] && xattr -dr com.apple.quarantine "$APP" 2>/dev/null
+exit 0
