@@ -56,10 +56,15 @@ jobs:
           # без платной подписи Apple: ad-hoc подпись, чтобы приложение вообще запускалось на M1
           codesign --force --deep --sign - dist/QuietLauncher.app
           ditto -c -k --keepParent dist/QuietLauncher.app dist/QuietLauncher-macOS-arm64.zip
-          tools/build_pkg.sh dist
+      - name: Build .pkg
+        continue-on-error: true      # если .pkg не получился, .app в .zip всё равно будет выложен
+        run: |
+          chmod +x tools/build_pkg.sh tools/macos/postinstall   # при загрузке через сайт права на запуск теряются
+          bash tools/build_pkg.sh dist
       - uses: actions/upload-artifact@v4
         with:
           name: QuietLauncher-macOS
+          if-no-files-found: warn
           path: |
             dist/QuietLauncher-macOS-arm64.pkg
             dist/QuietLauncher-macOS-arm64.zip
