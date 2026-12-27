@@ -1,0 +1,96 @@
+name: Build installer
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Tests
+        run: python -m unittest tests.test_core tests.test_loaders_old tests.test_updater tests.test_catalog tests.test_v14 tests.test_friends tests.test_share tests.test_p2p tests.test_mods_sync tests.test_crash tests.test_p2pshare tests.test_presets tests.test_storage tests.test_net tests.test_auth_offline tests.test_modern_forge tests.test_festive
+      - name: Build
+        shell: cmd
+        run: |
+          python -m pip install -r requirements-build.txt
+          python -m PyInstaller --noconfirm --clean --windowed --name QuietLauncher --collect-data certifi --icon assets/icon.ico --add-data "assets;assets" main.py
+          "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.4.5 installer\QuietLauncher.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuietLauncher-Setup
+          path: dist/QuietLauncher-Setup.exe
+      - name: Publish release (only for v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/QuietLauncher-Setup.exe
+          generate_release_notes: true
+  macos:
+    needs: windows               # чтобы релиз сначала создал Windows-job, а не три сразу
+    runs-on: macos-14            # Apple Silicon (M1 и новее)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tests
+        run: python -m unittest tests.test_core tests.test_loaders_old tests.test_updater tests.test_catalog tests.test_v14 tests.test_friends tests.test_share tests.test_p2p tests.test_mods_sync tests.test_crash tests.test_p2pshare tests.test_presets tests.test_storage tests.test_net tests.test_auth_offline tests.test_modern_forge tests.test_festive
+      - name: Build .app and .pkg
+        run: |
+          python -m pip install -r requirements-build.txt
+          mkdir QL.iconset
+          for s in 16 32 64 128 256 512; do sips -z $s $s assets/icon.png --out QL.iconset/icon_${s}x${s}.png; done
+          iconutil -c icns QL.iconset -o assets/icon.icns
+          python -m PyInstaller --noconfirm --clean --windowed --name QuietLauncher --collect-data certifi --icon assets/icon.icns --osx-bundle-identifier io.github.kirillskil77.quietlauncher --add-data "assets:assets" main.py
+          # без платной подписи Apple: ad-hoc подпись, чтобы приложение вообще запускалось на M1
+          codesign --force --deep --sign - dist/QuietLauncher.app
+          ditto -c -k --keepParent dist/QuietLauncher.app dist/QuietLauncher-macOS-arm64.zip
+          tools/build_pkg.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuietLauncher-macOS
+          path: |
+            dist/QuietLauncher-macOS-arm64.pkg
+            dist/QuietLauncher-macOS-arm64.zip
+      - name: Publish release (only for v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/QuietLauncher-macOS-arm64.pkg
+            dist/QuietLauncher-macOS-arm64.zip
+  linux:
+    needs: windows
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tk
+        run: sudo apt-get update && sudo apt-get install -y python3-tk tk-dev xvfb
+      - name: Tests
+        run: python -m unittest tests.test_core tests.test_loaders_old tests.test_updater tests.test_catalog tests.test_v14 tests.test_friends tests.test_share tests.test_p2p tests.test_mods_sync tests.test_crash tests.test_p2pshare tests.test_presets tests.test_storage tests.test_net tests.test_auth_offline tests.test_modern_forge tests.test_festive
+      - name: Build
+        run: |
+          python -m pip install -r requirements-build.txt
+          python -m PyInstaller --noconfirm --clean --name QuietLauncher --collect-data certifi --add-data "assets:assets" main.py
+          tar -C dist -czf dist/QuietLauncher-linux-x86_64.tar.gz QuietLauncher
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuietLauncher-Linux
+          path: dist/QuietLauncher-linux-x86_64.tar.gz
+      - name: Publish release (only for v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/QuietLauncher-linux-x86_64.tar.gz
