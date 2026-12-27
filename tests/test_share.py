@@ -196,7 +196,7 @@ class GateTests(unittest.TestCase):
         d = tempfile.mkdtemp()
         os.makedirs(os.path.join(d, "logs"))
         path = os.path.join(d, "logs", "latest.log")
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write("старое\n")
         srv, port = echo_server()
         rl = relay_server.Relay(host="127.0.0.1", control_port=0, min_port=22000, max_port=22999, heartbeat=0.1)
@@ -213,7 +213,7 @@ class GateTests(unittest.TestCase):
         try:
             ls.start(d)
             time.sleep(1.3)
-            with open(path, "a") as f:
+            with open(path, "a", encoding="utf-8") as f:
                 f.write("[Server thread/INFO]: Started serving on %d\n" % port)
             for _ in range(60):
                 if ls.state == "up":
